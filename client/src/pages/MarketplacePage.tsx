@@ -287,6 +287,12 @@ function FurniModal({
             )}
           </div>
 
+          {price === 0 && hist.length === 0 && (
+            <p className="text-[11px] text-muted-foreground text-center font-medium">
+              Sin datos de mercado disponibles para este furni.
+            </p>
+          )}
+
           {hist.length > 0 && (
             <div className="space-y-2">
               <p className="text-xs font-black text-foreground flex items-center gap-1.5 uppercase tracking-wider">
