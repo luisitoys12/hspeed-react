@@ -850,114 +850,6 @@ export async function registerRoutes(server: Server, app: Express) {
     }
   });
 
-  // Helper for deterministic hashing
-  function getDeterministicHash(str: string): number {
-    let hash = 0;
-    for (let i = 0; i < str.length; i++) {
-      hash = (hash << 5) - hash + str.charCodeAt(i);
-      hash |= 0;
-    }
-    return Math.abs(hash);
-  }
-
-  // Deterministic Marketplace Data generator
-  function enrichFurniWithMarketData(classname: string, name: string) {
-    const cleanClass = (classname || "").toLowerCase();
-    const cleanName = (name || "").toLowerCase();
-    let basePrice = 0;
-
-    if (
-      cleanClass.includes("throne") ||
-      cleanName.includes("throne") ||
-      cleanClass.includes("trono")
-    ) {
-      basePrice = 4500;
-    } else if (
-      cleanClass.includes("dragon") ||
-      cleanName.includes("dragon") ||
-      cleanClass.includes("dragón")
-    ) {
-      basePrice = 1800;
-    } else if (cleanClass.includes("egg") || cleanName.includes("huevo")) {
-      basePrice = 3000;
-    } else if (
-      cleanClass.includes("crown") ||
-      cleanClass.includes("corona") ||
-      cleanClass.includes("tiara")
-    ) {
-      basePrice = 6500;
-    } else if (cleanClass.includes("pillar") || cleanClass.includes("pilar")) {
-      basePrice = 950;
-    } else if (cleanClass.includes("laser") || cleanClass.includes("láser")) {
-      basePrice = 320;
-    } else if (
-      cleanClass.includes("fountain") ||
-      cleanClass.includes("fuente")
-    ) {
-      basePrice = 750;
-    } else if (
-      cleanClass.includes("gold_bar") ||
-      cleanClass.includes("barradeoro") ||
-      cleanClass.includes("lingote")
-    ) {
-      basePrice = 500;
-    } else if (cleanClass.includes("ltd")) {
-      basePrice = 1200;
-    } else if (cleanClass.includes("rare") || cleanClass.includes("raro")) {
-      basePrice = 280;
-    } else if (
-      cleanClass.includes("sofa") ||
-      cleanClass.includes("sillón") ||
-      cleanClass.includes("club")
-    ) {
-      basePrice = 25;
-    } else if (
-      cleanClass.includes("pillow") ||
-      cleanClass.includes("almohada")
-    ) {
-      basePrice = 18;
-    } else {
-      const hash = getDeterministicHash(cleanClass || "default");
-      basePrice = 3 + (hash % 93);
-    }
-
-    const hashSeed = getDeterministicHash(cleanClass || "default");
-    const history: any[] = [];
-    const days = 15;
-    let currentPrice = basePrice;
-    for (let i = days; i >= 0; i--) {
-      const daySeed = hashSeed + i;
-      const pct = ((daySeed % 17) - 8) / 100;
-      currentPrice = Math.max(1, Math.round(currentPrice * (1 + pct)));
-
-      const quantity =
-        basePrice > 1000
-          ? 1 + (daySeed % 3)
-          : basePrice > 100
-            ? 2 + (daySeed % 8)
-            : 10 + (daySeed % 40);
-
-      const d = new Date();
-      d.setDate(d.getDate() - i);
-      const dateStr = d.toISOString().split("T")[0];
-
-      history.push({
-        price: currentPrice,
-        amount: quantity,
-        date: dateStr,
-      });
-    }
-
-    const averagePrice = Math.round(
-      history.reduce((sum, item) => sum + item.price, 0) / history.length,
-    );
-
-    return {
-      averagePrice,
-      history,
-    };
-  }
-
   const CLASSIC_RARES = [
     {
       name: "Trono de Habbo",
@@ -1216,27 +1108,27 @@ export async function registerRoutes(server: Server, app: Express) {
     const displayName = cleanClassname
       .replace(/_/g, " ")
       .replace(/\b\w/g, (c) => c.toUpperCase());
-    const mData = enrichFurniWithMarketData(cleanClassname, displayName);
-
     const classic = CLASSIC_RARES.find((c) => c.classname === cleanClassname);
     const revision = classic ? classic.revision : 0;
 
-    const enrichedItem = {
+    // Sin fuente de mercado fiable: no inventamos precios.
+    res.json({
       name: displayName,
       classname: cleanClassname,
       revision: revision,
-      iconUrl: `https://images.habbo.com/dcr/hof_furni/${revision}/${cleanClassname}_icon.png`,
+      iconUrl: revision
+        ? `https://images.habbo.com/dcr/hof_furni/${revision}/${cleanClassname}_icon.png`
+        : null,
       FurniName: displayName,
       itemName: displayName,
       ClassName: cleanClassname,
       className: cleanClassname,
       Revision: revision,
-      avgPrice: mData.averagePrice,
-      avg_price: mData.averagePrice,
-      marketData: mData,
-    };
-
-    res.json(enrichedItem);
+      avgPrice: null,
+      avg_price: null,
+      marketData: null,
+      message: "Sin datos de mercado disponibles para este furni.",
+    });
   });
 
   app.get("/api/habbo/furni", async (req, res) => {
@@ -1318,7 +1210,6 @@ export async function registerRoutes(server: Server, app: Express) {
         const cleanName = (f.name || f.classname || "")
           .replace(/_/g, " ")
           .replace(/ name$/i, "");
-        const mData = enrichFurniWithMarketData(f.classname, cleanName);
         return {
           name: cleanName,
           classname: f.classname,
@@ -1331,16 +1222,13 @@ export async function registerRoutes(server: Server, app: Express) {
           ClassName: f.classname,
           className: f.classname,
           Revision: f.revision,
-          avgPrice: mData.averagePrice,
-          avg_price: mData.averagePrice,
-          marketData: {
-            averagePrice: mData.averagePrice,
-          },
+          avgPrice: null,
+          avg_price: null,
+          marketData: null,
         };
       });
 
       const mappedClassic = CLASSIC_RARES.map((r: any) => {
-        const mData = enrichFurniWithMarketData(r.classname, r.name);
         return {
           name: r.name,
           classname: r.classname,
@@ -1351,11 +1239,9 @@ export async function registerRoutes(server: Server, app: Express) {
           ClassName: r.classname,
           className: r.classname,
           Revision: r.revision,
-          avgPrice: mData.averagePrice,
-          avg_price: mData.averagePrice,
-          marketData: {
-            averagePrice: mData.averagePrice,
-          },
+          avgPrice: null,
+          avg_price: null,
+          marketData: null,
         };
       });
 
@@ -1372,7 +1258,6 @@ export async function registerRoutes(server: Server, app: Express) {
       res.json(combined);
     } catch {
       const fallbackList = CLASSIC_RARES.map((r: any) => {
-        const mData = enrichFurniWithMarketData(r.classname, r.name);
         return {
           name: r.name,
           classname: r.classname,
@@ -1383,11 +1268,9 @@ export async function registerRoutes(server: Server, app: Express) {
           ClassName: r.classname,
           className: r.classname,
           Revision: r.revision,
-          avgPrice: mData.averagePrice,
-          avg_price: mData.averagePrice,
-          marketData: {
-            averagePrice: mData.averagePrice,
-          },
+          avgPrice: null,
+          avg_price: null,
+          marketData: null,
         };
       });
       res.json(fallbackList);
@@ -2620,31 +2503,15 @@ export async function registerRoutes(server: Server, app: Express) {
   // Proxy de streaming de audio para acceso público (túneles Cloudflare, producción o local)
   app.get(["/api/radio-stream", "/api/radio/stream", "/listen/habboradio/radio.mp3"], async (req, res) => {
     try {
-      // Conexión directa loopback al servidor local de audio AzuraCast
-      const targetUrl = "http://127.0.0.1:8005/listen/habboradio/radio.mp3";
+      // Fuente real verificada 2026-11-24 (200 audio/mpeg, acceso público).
+      // RADIO_STREAM_URL permite sobreescribirla por entorno sin tocar código.
+      // Redirección en lugar de pipe: en Netlify Functions la respuesta se
+      // bufferiza y un stream infinito nunca terminaría (timeout).
+      const targetUrl =
+        process.env.RADIO_STREAM_URL ||
+        "https://streaming.estacionkusmedios.com/listen/radiomambofm/radio.mp3";
 
-      const audioReq = http.get(targetUrl, (streamRes) => {
-        res.writeHead(streamRes.statusCode || 200, {
-          "Content-Type": "audio/mpeg",
-          "Transfer-Encoding": "chunked",
-          "Connection": "keep-alive",
-          "Cache-Control": "no-cache, no-store, must-revalidate",
-          "Pragma": "no-cache",
-          "Expires": "0",
-          "Access-Control-Allow-Origin": "*",
-          "X-Accel-Buffering": "no",
-        });
-        streamRes.pipe(res);
-      });
-
-      audioReq.on("error", (e) => {
-        console.warn("Audio proxy upstream error:", e.message);
-        if (!res.headersSent) res.status(502).end("Radio no disponible");
-      });
-
-      req.on("close", () => {
-        audioReq.destroy();
-      });
+      res.redirect(302, targetUrl);
     } catch {
       res.status(500).end();
     }
